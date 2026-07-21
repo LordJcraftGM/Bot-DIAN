@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AxisJS Extensions</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">A<span class="brand-mark-js">JS</span></span>
+      <div class="brand-text">
+        <strong>AxisJS Extensions</strong>
+        <small id="userLine">No autenticado</small>
+      </div>
+    </div>
+    <button id="logoutBtn" class="icon-btn" title="Cerrar sesión" hidden>⎋</button>
+  </header>
+
+  <!-- Estado: sin sesión -->
+  <section id="loginView" class="view">
+    <div class="card center">
+      <div class="lock">🔒</div>
+      <h2>Inicia sesión desde el ERP</h2>
+      <p class="muted">
+        AxisJS Extensions se activa automáticamente cuando abres tu ERP con la
+        sesión iniciada. Abre el ERP y regresa aquí.
+      </p>
+      <div id="loginStatus" class="status"></div>
+    </div>
+  </section>
+
+  <!-- Pestañas (con sesión) -->
+  <nav id="tabs" class="tabs" hidden>
+    <button class="tab active" data-tab="catalog">Catálogo</button>
+    <button class="tab" data-tab="admin" id="adminTab" hidden>Admin</button>
+  </nav>
+
+  <!-- Catálogo de usuario -->
+  <section id="catalogView" class="view" hidden>
+    <div id="catalogErrors" class="banner error" hidden></div>
+    <div id="catalogList" class="list"></div>
+    <p id="catalogEmpty" class="muted center" hidden>No hay scripts disponibles todavía.</p>
+  </section>
+
+  <!-- Panel admin -->
+  <section id="adminView" class="view" hidden>
+    <div id="adminListWrap">
+      <div class="row-between">
+        <h2>Scripts del catálogo</h2>
+        <button id="newScriptBtn" class="btn primary sm">＋ Nuevo</button>
+      </div>
+      <div id="adminList" class="list"></div>
+    </div>
+
+    <form id="editorForm" class="editor" hidden>
+      <div class="row-between">
+        <h2 id="editorTitle">Editar script</h2>
+        <button type="button" id="closeEditorBtn" class="btn ghost sm">Volver</button>
+      </div>
+
+      <label>Nombre
+        <input type="text" id="fName" required maxlength="120" />
+      </label>
+
+      <label>Descripción
+        <input type="text" id="fDesc" maxlength="240" />
+      </label>
+
+      <div class="grid2">
+        <label>Ejecutar en (@run-at)
+          <select id="fRunAt">
+            <option value="document_idle">document_idle</option>
+            <option value="document_end">document_end</option>
+            <option value="document_start">document_start</option>
+          </select>
+        </label>
+        <label>Mundo
+          <select id="fWorld">
+            <option value="MAIN">MAIN (página)</option>
+            <option value="USER_SCRIPT">USER_SCRIPT (aislado)</option>
+          </select>
+        </label>
+      </div>
+
+      <label>Patrones @match (uno por línea)
+        <textarea id="fMatches" rows="3" spellcheck="false"
+          placeholder="https://ejemplo.com/*"></textarea>
+      </label>
+
+      <label class="row-between inline">
+        <span>Activo (disponible en el catálogo)</span>
+        <input type="checkbox" id="fActive" checked />
+      </label>
+
+      <label>Código
+        <textarea id="fCode" rows="12" spellcheck="false" class="code"
+          placeholder="// ==UserScript== ..."></textarea>
+      </label>
+
+      <div class="editor-actions">
+        <button type="button" id="importHeaderBtn" class="btn ghost sm">
+          Importar cabecera ==UserScript==
+        </button>
+        <div class="spacer"></div>
+        <button type="button" id="deleteScriptBtn" class="btn danger sm" hidden>Borrar</button>
+        <button type="submit" class="btn primary">Guardar</button>
+      </div>
+      <div id="editorStatus" class="status"></div>
+    </form>
+  </section>
+
+  <footer class="footer">
+    <span id="footNote">Axis JS Software</span>
+    <span id="version"></span>
+  </footer>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

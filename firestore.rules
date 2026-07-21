@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// ============================================================================
+// Security Rules para AxisJS Extensions.
+// - Cualquier usuario autenticado puede LEER el catálogo (la extensión necesita
+//   el código para ejecutarlo con chrome.userScripts).
+// - Solo cuentas con el custom claim { admin: true } pueden ESCRIBIR scripts.
+// - Cada usuario solo puede leer/escribir su propio documento users/{uid}.
+// Publica con:  firebase deploy --only firestore:rules
+// ============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // Catálogo de scripts prefabricados (propiedad del dueño)
+    match /scripts/{scriptId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Estado por usuario: qué scripts ha activado
+    match /users/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+  }
+}
