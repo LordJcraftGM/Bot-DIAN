@@ -74,6 +74,28 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: true, version: chrome.runtime.getManifest().version });
         return;
       }
+      if (msg && msg.type === 'AXIS_STATUS') {
+        // Estado para la pestaña "Extensiones" del ERP. No expone código ni token.
+        const user = await getCurrentUser();
+        let userScriptsEnabled = false;
+        try {
+          if (chrome.userScripts) {
+            await chrome.userScripts.getScripts();
+            userScriptsEnabled = true;
+          }
+        } catch (e) {
+          userScriptsEnabled = false; // interruptor "Permitir user scripts" apagado
+        }
+        sendResponse({
+          ok: true,
+          installed: true,
+          loggedIn: !!user,
+          user: user || null,
+          userScriptsEnabled,
+          version: chrome.runtime.getManifest().version,
+        });
+        return;
+      }
       sendResponse({ ok: false, error: 'Mensaje no reconocido.' });
     } catch (e) {
       sendResponse({ ok: false, error: String(e && e.message ? e.message : e) });
@@ -92,9 +114,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const needAuth = () => {
         if (!idToken) throw new Error('Sesión no iniciada.');
       };
-      const requireAdmin = async () => {
+      const requireOwner = async () => {
         const u = await getCurrentUser();
-        if (!u || !u.admin) throw new Error('Requiere permisos de administrador.');
+        if (!u || !u.admin) throw new Error('Requiere ser dueño de la plataforma (claim plataforma).');
         return u;
       };
 
@@ -132,19 +154,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         // ---- Admin ----
         case 'CREATE_SCRIPT':
-          await requireAdmin();
+          await requireOwner();
           await createScript(idToken, msg.data || {});
           sendResponse({ ok: true, state: await resync() });
           return;
 
         case 'UPDATE_SCRIPT':
-          await requireAdmin();
+          await requireOwner();
           await updateScript(idToken, msg.id, msg.data || {}, msg.prevVersion);
           sendResponse({ ok: true, state: await resync() });
           return;
 
         case 'DELETE_SCRIPT':
-          await requireAdmin();
+          await requireOwner();
           await removeScript(idToken, msg.id);
           sendResponse({ ok: true, state: await resync() });
           return;

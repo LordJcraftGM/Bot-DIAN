@@ -7,19 +7,21 @@
 // ============================================================================
 
 export const CONFIG = {
-  // --- Firebase ---
-  // Firebase console → Configuración del proyecto → General → "Tus apps" (Web)
-  FIREBASE_API_KEY: 'REEMPLAZA_API_KEY',
-  FIREBASE_PROJECT_ID: 'REEMPLAZA_PROJECT_ID',
+  // --- Firebase (proyecto compartido con el ERP: axis-js-software) ---
+  // Tomado de ERP-SPA-Axis JS/public/src/config/firebase.js
+  // El API key WEB no es secreto; la seguridad la imponen las Security Rules.
+  FIREBASE_API_KEY: 'AIzaSyAtYWftfcBRYsNk0isxl1RJE0WfGBE-3o8',
+  FIREBASE_PROJECT_ID: 'axis-js-software',
 
   // --- Endpoints REST (normalmente no hace falta tocarlos) ---
   IDENTITY_TOOLKIT: 'https://identitytoolkit.googleapis.com/v1',
   SECURE_TOKEN: 'https://securetoken.googleapis.com/v1',
   FIRESTORE_BASE: 'https://firestore.googleapis.com/v1',
 
-  // Colecciones de Firestore
-  SCRIPTS_COLLECTION: 'scripts',
-  USERS_COLLECTION: 'users',
+  // Colecciones de Firestore (namespaced para no chocar con las del ERP como
+  // `usuarios`, `empresas`, etc.).
+  SCRIPTS_COLLECTION: 'extension_scripts',
+  USERS_COLLECTION: 'extension_usuarios',
 
   // Cada cuánto re-sincronizar el catálogo desde Firestore (minutos)
   SYNC_INTERVAL_MIN: 5,

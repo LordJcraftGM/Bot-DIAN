@@ -1,114 +1,120 @@
 # Integración ERP ↔ AxisJS Extensions
 
-La extensión no tiene pantalla de login: **el ERP inicia la sesión por SSO**. El
-backend del ERP genera un *custom token* de Firebase y la página del ERP se lo
-entrega a la extensión mediante `chrome.runtime.sendMessage`.
+La extensión comparte el proyecto Firebase del ERP: **`axis-js-software`**. No tiene
+pantalla de login: **el ERP inicia la sesión por SSO**. Cuando entras al ERP, este
+pide un *custom token* a una Cloud Function y se lo pasa a la extensión, que inicia
+sesión sola con tu misma identidad. El claim **`plataforma: true`** (dueño) es lo que
+habilita el panel Admin.
 
 ```
-ERP backend (Admin SDK)        Página ERP (navegador)          Extensión (service worker)
-─────────────────────────      ───────────────────────         ─────────────────────────
-createCustomToken(uid)  ──►  fetch token del backend  ──►  sendMessage(EXT_ID, {AXIS_LOGIN})
-setCustomUserClaims(admin)                                    signInWithCustomToken (REST)
-                                                              guarda idToken/refreshToken
+ERP SPA (ya logueado)                Cloud Function                 Extensión (service worker)
+─────────────────────                ──────────────                 ──────────────────────────
+onAuthStateChanged  ──►  httpsCallable('emitirTokenExtension')  ──►  chrome.runtime.sendMessage
+activarExtensionAxis()        crea custom token (Admin SDK)            {type:'AXIS_LOGIN', token}
+                                                                       signInWithCustomToken (REST)
+                                                                       idToken incluye plataforma/level/empresaId
 ```
 
 ---
 
-## 1. Backend del ERP — emitir el custom token
+## Lo que YA quedó hecho en ambos proyectos
 
-Necesitas el **Firebase Admin SDK** y una *service account* (Firebase console →
-Configuración → Cuentas de servicio → Generar nueva clave privada).
+**Extensión (`Bot de Descarga Dian/extension/`)**
+- `lib/config.js`: credenciales reales (`axis-js-software`) y colecciones
+  `extension_scripts` / `extension_usuarios`.
+- `lib/auth.js`: el "admin" de la extensión = claim **`plataforma: true`**.
+- `manifest.json`: `externally_connectable` con `axis-js-software.web.app` y
+  `.firebaseapp.com`.
 
+**ERP (`ERP-SPA-Axis JS/`)**
+- `functions/src/plataforma/token-extension.ts`: callable **`emitirTokenExtension`**
+  (compila OK con `tsc`).
+- `functions/src/index.ts`: exporta la callable.
+- `firestore.rules`: reglas de `extension_scripts` (write solo `esPlataforma()`) y
+  `extension_usuarios` (privado por uid), añadidas al ruleset existente.
+- `public/src/services/extension-service.js`: `activarExtensionAxis()`.
+- `public/src/app.js`: llama a `activarExtensionAxis()` tras validar los claims.
+
+---
+
+## Lo que te queda por hacer (3 pasos)
+
+### 1. Cargar la extensión y copiar su ID
+`chrome://extensions` → Modo desarrollador → **Cargar descomprimida** →
+carpeta `extension/`. Copia el **ID** que Chrome le asigna y **activa el interruptor
+«Permitir user scripts»** (ver README de la extensión).
+
+> Para un ID **estable** entre equipos, publícala como extensión **no listada** en la
+> Chrome Web Store, o añade un campo `"key"` al `manifest.json`. Si el ID cambia,
+> hay que actualizar el paso 2.
+
+### 2. Poner el ID en el ERP
+En `ERP-SPA-Axis JS/public/src/services/extension-service.js`, reemplaza:
 ```js
-// erp-backend: /api/axis/token  (Node.js / Express)
-const admin = require('firebase-admin');
-admin.initializeApp({
-  credential: admin.credential.cert(require('./serviceAccountKey.json')),
-});
-
-// Marca UNA vez a las cuentas dueñas como admin (esto activa el panel Admin):
-// await admin.auth().setCustomUserClaims('UID_DEL_DUENO', { admin: true });
-
-app.get('/api/axis/token', requireErpSession, async (req, res) => {
-  // req.user viene de la sesión ya autenticada del ERP.
-  const uid = req.user.firebaseUid;        // usa el mismo uid en ERP y Firebase
-  const token = await admin.auth().createCustomToken(uid, {
-    // claims opcionales adicionales; el claim admin ya va en el usuario
-    empresa: req.user.empresaId || null,
-  });
-  res.json({ token });
-});
+const AXIS_EXTENSION_ID = 'PENDIENTE_ID_EXTENSION';
 ```
+por el ID copiado. (Mientras siga en `PENDIENTE...`, la función no hace nada, así que
+el ERP ya funciona sin romperse.)
 
-> **uid consistente:** usa el mismo identificador de usuario en el ERP y en
-> Firebase Auth. Así el documento `users/{uid}` (scripts activados) es estable.
-
----
-
-## 2. Página del ERP — entregar el token a la extensión
-
-En cualquier página del dominio declarado en `externally_connectable`
-(`manifest.json`), tras cargar con la sesión iniciada:
-
-```html
-<script>
-  const AXIS_EXTENSION_ID = 'AQUI_EL_ID_DE_LA_EXTENSION';
-
-  async function axisLogin() {
-    const { token } = await fetch('/api/axis/token').then(r => r.json());
-    chrome.runtime.sendMessage(
-      AXIS_EXTENSION_ID,
-      { type: 'AXIS_LOGIN', customToken: token },
-      (res) => {
-        if (chrome.runtime.lastError) return; // extensión no instalada
-        if (res && res.ok) console.log('AxisJS: sesión iniciada', res.user);
-      }
-    );
-  }
-
-  // Llama axisLogin() al cargar el portal (y/o con un botón "Activar AxisJS").
-  if (window.chrome && chrome.runtime) axisLogin();
-</script>
-```
-
-`chrome.runtime.sendMessage(extensionId, ...)` desde una web solo funciona si ese
-dominio está en `externally_connectable.matches`. **Edita `manifest.json`** y
-sustituye `https://*.axisjs.com/*` por el dominio real de tu ERP.
-
----
-
-## 3. ID estable de la extensión
-
-Al cargarla sin empaquetar, Chrome le asigna un ID que cambia entre equipos. Para
-un ID **fijo** (necesario para el `sendMessage` de arriba):
-
-1. Genera un par de claves y añade el campo `"key"` (clave pública en base64) al
-   `manifest.json`, **o**
-2. Publícala en el **Chrome Web Store como "no listada"/privada** y usa el ID que
-   asigna la Store (recomendado para distribución).
-
----
-
-## 4. Reglas de Firestore
-
-Están en [`firestore.rules`](../firestore.rules). Publícalas con:
-
+### 3. Desplegar functions y reglas
 ```bash
-firebase deploy --only firestore:rules
+cd "ERP-SPA-Axis JS"
+firebase deploy --only functions:emitirTokenExtension,firestore:rules
 ```
-
-Resumen: leer `scripts` requiere sesión; escribir `scripts` requiere el claim
-`admin`; `users/{uid}` es privado de cada usuario.
+Luego `firebase deploy --only hosting` (o tu flujo habitual) para publicar el SPA con
+el nuevo `extension-service.js`.
 
 ---
 
-## 5. Sembrar el primer script (el Bot DIAN)
+## Pestaña "Extensiones" en Configuración (nivel 3+)
 
-1. Abre el ERP para autenticarte (paso 2) → la extensión queda logueada con tu
-   cuenta admin.
-2. Abre el popup → pestaña **Admin** → **Nuevo**.
-3. Pega el contenido de [`Bot.js`](../Bot.js) en **Código** y pulsa
-   **Importar cabecera ==UserScript==**: se autocompletan `@match`, `run-at` y
-   mundo (MAIN).
-4. **Guardar**. El script aparece en el catálogo de todos los usuarios, listo para
-   activar.
+Se añadió una pestaña **Extensiones** dentro de **Configuración** para que los propios
+usuarios instalen/activen la extensión guiados:
+
+- **Acceso:** Configuración ahora se abre desde **nivel 3** (antes solo nivel 5). Las
+  pestañas **Usuarios** e **Integración Siigo** siguen siendo **nivel 5** (en la UI y en
+  el backend con `exigirContexto(auth, 5)`), así que exponer el módulo no abre huecos.
+- **Callable:** `emitirTokenExtension` ahora exige **nivel 3+** (`exigirContexto(auth, 3)`).
+  ⚠️ Requiere **redeploy de functions**.
+- **La pestaña detecta el estado** consultando a la extensión (`AXIS_STATUS`) y muestra un
+  checklist: (1) instalada, (2) "Permitir secuencias de comandos del usuario" activado,
+  (3) sesión iniciada — con el botón/guía para cada paso pendiente.
+
+**Límite de Chrome (importante):** una web **no** puede instalar la extensión ni activar
+el interruptor por sí sola. El botón "Instalar" abre la Chrome Web Store (cuando publiques
+la extensión **no listada** y pongas su URL en `AXIS_WEBSTORE_URL` dentro de
+`extension-service.js`). El paso del interruptor solo se puede **guiar** (copiamos la
+dirección `chrome://extensions/?id=...` para que el usuario la pegue). La única vía 100%
+sin pasos es **force-install por política** en Chrome gestionado.
+
+Archivos tocados: `public/src/modulos/configuracion.js` (pestaña), `router.js`
+(nivelMinimo 3), `app.js` (engranaje visible desde nivel 3),
+`services/extension-service.js` (detección de estado), y la extensión responde
+`AXIS_STATUS` en `background.js`.
+
+## Verificación end-to-end
+1. Entra al ERP en Chrome con la extensión cargada → debería activarse sola (mira la
+   consola: sin errores; el popup pasa a "sesión iniciada" con tu correo).
+2. Como eres **dueño** (`plataforma: true`), aparece la pestaña **Admin** en el popup.
+3. Admin → **Nuevo** → pega `Bot.js` → **Importar cabecera** → **Guardar**. El script
+   queda en `extension_scripts`.
+4. Un usuario normal (level 1..5, sin `plataforma`) ve el catálogo y puede
+   activar/desactivar, pero **no** ve la pestaña Admin ni el código.
+5. Activa el Bot y abre `https://catalogo-vpfe.dian.gov.co/Document/Received...` →
+   corre igual que bajo Tampermonkey.
+
+---
+
+## Posibles tropiezos
+
+- **`createCustomToken` falla con "Permission iam.serviceAccounts.signBlob denied":**
+  la cuenta de servicio de las Functions necesita el rol **Service Account Token
+  Creator**. En la mayoría de proyectos Firebase ya lo tiene; si no, otórgalo en
+  IAM a la service account `axis-js-software@appspot.gserviceaccount.com` (o la que
+  usen tus Functions).
+- **Los claims no aparecen en la extensión:** el usuario debe tener sesión válida en
+  el ERP (los claims `plataforma/level/empresaId` viajan solos en el idToken tras
+  `signInWithCustomToken`; no hay que pasarlos a mano).
+- **La extensión no recibe el mensaje:** revisa que el dominio del ERP esté en
+  `externally_connectable.matches` del `manifest.json` y que el ID en el paso 2 sea
+  el correcto.

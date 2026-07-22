@@ -3,8 +3,8 @@
 Extensión privada de Chrome (Manifest V3) que ejecuta **scripts prefabricados por
 Axis JS Software** al estilo Tampermonkey, pero con autenticación Firebase y
 catálogo centralizado. Los usuarios **activan/desactivan** scripts; **no pueden
-ver ni editar** el código. Solo el dueño (cuenta con claim `admin`) crea/edita
-scripts desde el panel Admin del popup.
+ver ni editar** el código. Solo el dueño de la plataforma (cuenta con claim
+`plataforma: true`) crea/edita scripts desde el panel Admin del popup.
 
 ## Arquitectura
 
@@ -25,13 +25,17 @@ ven los globales de la página (jQuery, DataTable…), igual que el Bot DIAN.
 
 ## Configuración
 
-1. Edita [`lib/config.js`](lib/config.js): `FIREBASE_API_KEY` y `FIREBASE_PROJECT_ID`
-   (Firebase console → Configuración → app Web). El API key web **no es secreto**.
-2. Edita [`manifest.json`](manifest.json) → `externally_connectable.matches`: pon
-   el dominio real de tu ERP (reemplaza `https://*.axisjs.com/*`).
-3. Publica las reglas de Firestore ([`../firestore.rules`](../firestore.rules)).
-4. Configura el backend del ERP y el handshake: ver
-   [`../docs/erp-integration.md`](../docs/erp-integration.md).
+Comparte el proyecto Firebase del ERP (**`axis-js-software`**), así que la mayor parte
+ya está hecha:
+
+- ✅ `lib/config.js`: credenciales del proyecto y colecciones `extension_scripts` /
+  `extension_usuarios`.
+- ✅ `manifest.json`: `externally_connectable` con los dominios del ERP.
+- ✅ `lib/auth.js`: el "admin" de la extensión es el claim **`plataforma: true`**.
+
+Lo que falta (lado ERP: callable, reglas, ID de la extensión) está detallado en
+[`../docs/erp-integration.md`](../docs/erp-integration.md). Las reglas de Firestore
+**no** viven aquí: se añadieron al ruleset del ERP (`ERP-SPA-Axis JS/firestore.rules`).
 
 ## Instalación (desarrollo)
 

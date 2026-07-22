@@ -62,7 +62,11 @@ export async function getCurrentUser() {
     uid: c.user_id || c.sub || c.uid || null,
     email: c.email || null,
     name: c.name || null,
-    admin: c.admin === true,
+    // El dueño de la plataforma (ERP claim `plataforma: true`) es quien puede
+    // editar el catálogo. Ese eje es el "admin" de la extensión.
+    admin: c.plataforma === true,
+    level: c.level ?? null,
+    empresaId: c.empresaId ?? null,
   };
 }
 
